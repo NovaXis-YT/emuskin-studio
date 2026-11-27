@@ -1,4 +1,4 @@
-"""EmuSkin Studio — Full-Featured MSI App Player 5 & BlueStacks 5 Manager & UI Modder."""
+"""EmuSkin Studio v1.2 — Premium UI with glassmorphic dark theme."""
 
 from __future__ import annotations
 
@@ -7,45 +7,23 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, QSize, QTimer, Signal
-from PySide6.QtGui import QIcon, QFont, QColor, QPalette, QPixmap, QPainter, QBrush, QPen
+from PySide6.QtCore import Qt, QSize, QRect, QRectF, QPropertyAnimation, QEasingCurve, Property
+from PySide6.QtGui import (
+    QIcon, QFont, QFontDatabase, QColor, QPalette, QPixmap, QPainter,
+    QBrush, QPen, QLinearGradient, QRadialGradient, QPainterPath,
+)
 from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
-    QColorDialog,
-    QComboBox,
-    QFileDialog,
-    QFormLayout,
-    QGridLayout,
-    QGroupBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QListWidget,
-    QListWidgetItem,
-    QMainWindow,
-    QMessageBox,
-    QPlainTextEdit,
-    QProgressBar,
-    QPushButton,
-    QScrollArea,
-    QSlider,
-    QSpinBox,
-    QSplitter,
-    QStackedWidget,
-    QTabWidget,
-    QTextBrowser,
-    QTreeWidget,
-    QTreeWidgetItem,
-    QVBoxLayout,
-    QHBoxLayout,
-    QWidget,
-    QFrame,
-    QSizePolicy,
+    QApplication, QCheckBox, QColorDialog, QComboBox, QFileDialog,
+    QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+    QProgressBar, QPushButton, QScrollArea, QSlider, QSpinBox, QSplitter,
+    QStackedWidget, QTabWidget, QTextBrowser, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget, QFrame, QSizePolicy, QGraphicsDropShadowEffect,
+    QGraphicsOpacityEffect,
 )
 
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
-    PROJECT_ROOT = Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    PROJECT_ROOT = Path(sys._MEIPASS)
     THEMES_ROOT = Path(sys.executable).resolve().parent / "themes"
 else:
     PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -54,248 +32,554 @@ else:
 sys.path.insert(0, str(PROJECT_ROOT / "python"))
 
 from core.detector import EmulatorInstall, detect_emulators, inspect_directory
-from core.injector_bridge import (
-    find_running_emulators,
-    inject_into_pid,
-    load_ui_dump,
-    locate_native_binaries,
-)
+from core.injector_bridge import find_running_emulators, inject_into_pid, load_ui_dump, locate_native_binaries
 from core.rcc_parser import RccArchive
 from core.theme_engine import StaticPatcher, ThemeConfig, ThemePalette, generate_qss
 from core.conf_manager import BluestacksConf, InstanceSettings
 from core.adb_manager import AdbManager
 
-# ─── Dark App Theme ──────────────────────────────────────────────────────
-APP_QSS = """
-QWidget {
-    background-color: #0D0D12;
-    color: #E0E0E8;
-    font-family: "Segoe UI";
+# ═══════════════════════════════════════════════════════════════════════
+# COLORS
+# ═══════════════════════════════════════════════════════════════════════
+C_BG_DEEP       = "#06060C"
+C_BG_MAIN       = "#0B0B14"
+C_BG_CARD       = "#10101C"
+C_BG_CARD_HOVER = "#151524"
+C_BG_INPUT      = "#0D0D18"
+C_SIDEBAR       = "#09090F"
+C_BORDER        = "#1A1A30"
+C_BORDER_GLOW   = "#7C3AED40"
+C_ACCENT        = "#7C3AED"
+C_ACCENT_LIGHT  = "#A78BFA"
+C_ACCENT_GLOW   = "#7C3AED"
+C_GREEN         = "#10B981"
+C_RED           = "#EF4444"
+C_ORANGE        = "#F59E0B"
+C_CYAN          = "#06B6D4"
+C_TEXT          = "#E8E8F0"
+C_TEXT_DIM      = "#6B6B8D"
+C_TEXT_MUTED    = "#44445A"
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# GLOBAL QSS — polished glassmorphic dark theme
+# ═══════════════════════════════════════════════════════════════════════
+APP_QSS = f"""
+* {{
+    font-family: "Segoe UI Variable", "Segoe UI", "SF Pro Display", "Inter", sans-serif;
+    outline: none;
+}}
+
+QWidget {{
+    background-color: {C_BG_MAIN};
+    color: {C_TEXT};
     font-size: 13px;
-}
-QMainWindow { background-color: #0D0D12; }
+}}
 
-/* Sidebar */
-#sidebar {
-    background-color: #111118;
-    border-right: 1px solid #1E1E2A;
-}
-#sidebar QPushButton {
+QMainWindow {{
+    background-color: {C_BG_DEEP};
+}}
+
+/* ─── Sidebar ─── */
+#sidebar {{
+    background-color: {C_SIDEBAR};
+    border-right: 1px solid {C_BORDER};
+}}
+
+#sidebarLogo {{
+    color: {C_ACCENT};
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    padding: 0;
     background: transparent;
-    color: #888898;
     border: none;
-    border-radius: 10px;
-    padding: 12px 10px;
-    font-size: 11px;
-    text-align: center;
-}
-#sidebar QPushButton:hover {
-    background-color: #1A1A28;
-    color: #CCCCDD;
-}
-#sidebar QPushButton:checked, #sidebar QPushButton[active="true"] {
-    background-color: #7C3AED;
-    color: #FFFFFF;
-}
+}}
 
-/* Header bar */
-#headerBar {
-    background-color: #111118;
-    border-bottom: 1px solid #1E1E2A;
-    padding: 8px 20px;
-}
-#headerTitle {
-    font-size: 18px;
-    font-weight: bold;
-    color: #FFFFFF;
-}
-#headerSub {
-    font-size: 12px;
-    color: #888898;
-}
-
-/* Cards */
-QGroupBox {
-    background-color: #13131C;
-    border: 1px solid #1E1E2A;
+#sidebar QPushButton {{
+    background: transparent;
+    color: {C_TEXT_DIM};
+    border: none;
     border-radius: 12px;
-    padding: 18px 14px 14px 14px;
-    margin-top: 8px;
-    font-weight: bold;
-    color: #CCCCDD;
-}
-QGroupBox::title {
+    padding: 10px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    text-align: center;
+    margin: 2px 6px;
+}}
+#sidebar QPushButton:hover {{
+    background-color: #15152A;
+    color: {C_TEXT};
+}}
+#sidebar QPushButton:checked {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {C_ACCENT}, stop:1 #9333EA);
+    color: #FFFFFF;
+}}
+
+/* ─── Header ─── */
+#headerBar {{
+    background-color: {C_BG_DEEP};
+    border-bottom: 1px solid {C_BORDER};
+}}
+#headerIcon {{
+    color: {C_ACCENT};
+    font-size: 22px;
+    background: transparent;
+    border: none;
+}}
+#headerTitle {{
+    font-size: 20px;
+    font-weight: 700;
+    color: #FFFFFF;
+    background: transparent;
+    border: none;
+    letter-spacing: 0.5px;
+}}
+#headerSub {{
+    font-size: 12px;
+    color: {C_TEXT_DIM};
+    background: transparent;
+    border: none;
+}}
+#statusDot {{
+    font-size: 12px;
+    padding: 5px 14px;
+    border-radius: 14px;
+    font-weight: 600;
+    border: none;
+}}
+
+/* ─── Cards ─── */
+QGroupBox {{
+    background-color: {C_BG_CARD};
+    border: 1px solid {C_BORDER};
+    border-radius: 14px;
+    padding: 20px 16px 16px 16px;
+    margin-top: 10px;
+    font-weight: 700;
+    font-size: 12px;
+    color: {C_TEXT_DIM};
+}}
+QGroupBox::title {{
     subcontrol-origin: margin;
     subcontrol-position: top left;
-    padding: 2px 10px;
-    color: #AAAABC;
-}
+    padding: 4px 14px;
+    color: {C_TEXT_DIM};
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}}
 
-QPushButton {
-    background-color: #1A1A28;
-    color: #E0E0E8;
-    border: 1px solid #2A2A3D;
-    border-radius: 8px;
-    padding: 8px 16px;
-    font-weight: 500;
-}
-QPushButton:hover {
-    background-color: #7C3AED;
-    color: white;
-    border-color: #9D5CFF;
-}
-QPushButton:pressed { background-color: #6D28D9; }
-QPushButton:disabled {
-    background-color: #111118;
-    color: #555566;
-    border-color: #1E1E2A;
-}
-
-/* Accent button variant */
-QPushButton[accent="true"] {
-    background-color: #7C3AED;
-    color: white;
-    border: none;
-    font-weight: bold;
-}
-QPushButton[accent="true"]:hover { background-color: #9D5CFF; }
-
-/* Danger button */
-QPushButton[danger="true"] {
-    background-color: #DC2626;
-    color: white;
-    border: none;
-}
-QPushButton[danger="true"]:hover { background-color: #EF4444; }
-
-QLineEdit, QComboBox, QSpinBox, QSlider {
-    background-color: #111118;
-    color: #E0E0E8;
-    border: 1px solid #2A2A3D;
-    border-radius: 8px;
-    padding: 6px 10px;
-}
-QLineEdit:focus, QComboBox:focus { border-color: #7C3AED; }
-
-QPlainTextEdit, QTextBrowser {
-    background-color: #0A0A10;
-    color: #C8C8D8;
-    border: 1px solid #1E1E2A;
-    border-radius: 8px;
-    padding: 8px;
-    font-family: "Cascadia Code", "Consolas", monospace;
+/* ─── Buttons ─── */
+QPushButton {{
+    background-color: {C_BG_CARD};
+    color: {C_TEXT};
+    border: 1px solid {C_BORDER};
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-weight: 600;
     font-size: 12px;
-}
-
-QCheckBox {
-    spacing: 8px;
-    color: #CCCCDD;
-}
-QCheckBox::indicator {
-    width: 18px; height: 18px;
-    border-radius: 4px;
-    border: 1px solid #2A2A3D;
-    background: #111118;
-}
-QCheckBox::indicator:checked {
-    background-color: #7C3AED;
-    border-color: #9D5CFF;
-}
-
-QListWidget {
-    background-color: #0D0D12;
-    border: 1px solid #1E1E2A;
-    border-radius: 8px;
-    padding: 4px;
-}
-QListWidget::item {
-    padding: 8px 12px;
-    border-radius: 6px;
-}
-QListWidget::item:selected {
-    background-color: #7C3AED;
-    color: white;
-}
-QListWidget::item:hover { background-color: #1A1A28; }
-
-QTreeWidget {
-    background-color: #0D0D12;
-    border: 1px solid #1E1E2A;
-    border-radius: 8px;
-    padding: 4px;
-}
-QTreeWidget::item { padding: 4px; border-radius: 4px; }
-QTreeWidget::item:selected { background-color: #7C3AED; color: white; }
-
-QScrollBar:vertical { background: #0D0D12; width: 8px; border-radius: 4px; }
-QScrollBar::handle:vertical { background: #2A2A3D; border-radius: 4px; min-height: 30px; }
-QScrollBar::handle:vertical:hover { background: #7C3AED; }
-QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
-QScrollBar:horizontal { background: #0D0D12; height: 8px; border-radius: 4px; }
-QScrollBar::handle:horizontal { background: #2A2A3D; border-radius: 4px; min-width: 30px; }
-QScrollBar::handle:horizontal:hover { background: #7C3AED; }
-
-QTabWidget::pane { border: 1px solid #1E1E2A; background: #0D0D12; border-radius: 8px; }
-QTabBar::tab {
-    background: #111118; color: #888898;
-    padding: 8px 16px; border-top-left-radius: 8px; border-top-right-radius: 8px;
-}
-QTabBar::tab:selected { background: #1A1A28; color: #7C3AED; border-bottom: 2px solid #7C3AED; }
-QTabBar::tab:hover { color: #CCCCDD; }
-
-QProgressBar {
-    background-color: #111118;
-    border: 1px solid #1E1E2A;
-    border-radius: 6px;
-    height: 12px;
-    text-align: center;
+}}
+QPushButton:hover {{
+    background-color: {C_BG_CARD_HOVER};
+    border-color: {C_ACCENT}80;
     color: #FFFFFF;
+}}
+QPushButton:pressed {{
+    background-color: {C_ACCENT}30;
+    border-color: {C_ACCENT};
+}}
+QPushButton:disabled {{
+    background-color: {C_BG_DEEP};
+    color: {C_TEXT_MUTED};
+    border-color: #12121E;
+}}
+
+QPushButton[accent="true"] {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {C_ACCENT}, stop:1 #9333EA);
+    color: white;
+    border: none;
+    font-weight: 700;
+}}
+QPushButton[accent="true"]:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #9333EA, stop:1 #A855F7);
+}}
+
+QPushButton[danger="true"] {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #DC2626, stop:1 #EF4444);
+    color: white;
+    border: none;
+    font-weight: 700;
+}}
+QPushButton[danger="true"]:hover {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #EF4444, stop:1 #F87171);
+}}
+
+QPushButton[ghost="true"] {{
+    background: transparent;
+    border: 1px solid {C_BORDER};
+    color: {C_TEXT_DIM};
+}}
+QPushButton[ghost="true"]:hover {{
+    border-color: {C_ACCENT};
+    color: {C_ACCENT_LIGHT};
+}}
+
+/* ─── Inputs ─── */
+QLineEdit, QComboBox, QSpinBox {{
+    background-color: {C_BG_INPUT};
+    color: {C_TEXT};
+    border: 1px solid {C_BORDER};
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    selection-background-color: {C_ACCENT}60;
+}}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{
+    border-color: {C_ACCENT};
+    background-color: {C_BG_CARD};
+}}
+QComboBox::drop-down {{
+    border: none;
+    padding-right: 12px;
+}}
+QComboBox QAbstractItemView {{
+    background-color: {C_BG_CARD};
+    border: 1px solid {C_BORDER};
+    border-radius: 8px;
+    padding: 4px;
+    selection-background-color: {C_ACCENT};
+    color: {C_TEXT};
+}}
+
+QPlainTextEdit, QTextBrowser {{
+    background-color: {C_BG_INPUT};
+    color: #C0C0D8;
+    border: 1px solid {C_BORDER};
+    border-radius: 10px;
+    padding: 12px;
+    font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+    font-size: 12px;
+    selection-background-color: {C_ACCENT}60;
+}}
+QPlainTextEdit:focus, QTextBrowser:focus {{
+    border-color: {C_ACCENT}80;
+}}
+
+/* ─── Checkbox ─── */
+QCheckBox {{
+    spacing: 10px;
+    color: {C_TEXT};
+    font-size: 13px;
+}}
+QCheckBox::indicator {{
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid {C_BORDER};
+    background: {C_BG_INPUT};
+}}
+QCheckBox::indicator:hover {{
+    border-color: {C_ACCENT}80;
+}}
+QCheckBox::indicator:checked {{
+    background-color: {C_ACCENT};
+    border-color: {C_ACCENT};
+    image: none;
+}}
+
+/* ─── Lists ─── */
+QListWidget {{
+    background-color: {C_BG_INPUT};
+    border: 1px solid {C_BORDER};
+    border-radius: 10px;
+    padding: 6px;
+}}
+QListWidget::item {{
+    padding: 10px 14px;
+    border-radius: 8px;
+    color: {C_TEXT};
+    margin: 1px 0;
+}}
+QListWidget::item:selected {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {C_ACCENT}, stop:1 #9333EA);
+    color: white;
+}}
+QListWidget::item:hover:!selected {{
+    background-color: {C_BG_CARD_HOVER};
+}}
+
+QTreeWidget {{
+    background-color: {C_BG_INPUT};
+    border: 1px solid {C_BORDER};
+    border-radius: 10px;
+    padding: 6px;
+}}
+QTreeWidget::item {{
+    padding: 6px;
+    border-radius: 6px;
+}}
+QTreeWidget::item:selected {{
+    background: {C_ACCENT};
+    color: white;
+}}
+QHeaderView::section {{
+    background-color: {C_BG_CARD};
+    color: {C_TEXT_DIM};
+    border: none;
+    border-bottom: 1px solid {C_BORDER};
+    padding: 8px 12px;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}}
+
+/* ─── Scroll ─── */
+QScrollArea {{
+    background: transparent;
+    border: none;
+}}
+QScrollBar:vertical {{
+    background: transparent;
+    width: 6px;
+    border-radius: 3px;
+    margin: 4px 2px;
+}}
+QScrollBar::handle:vertical {{
+    background: {C_BORDER};
+    border-radius: 3px;
+    min-height: 40px;
+}}
+QScrollBar::handle:vertical:hover {{
+    background: {C_ACCENT};
+}}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+    height: 0;
+}}
+QScrollBar:horizontal {{
+    background: transparent;
+    height: 6px;
+    border-radius: 3px;
+}}
+QScrollBar::handle:horizontal {{
+    background: {C_BORDER};
+    border-radius: 3px;
+    min-width: 40px;
+}}
+QScrollBar::handle:horizontal:hover {{
+    background: {C_ACCENT};
+}}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+    width: 0;
+}}
+
+/* ─── Tabs ─── */
+QTabWidget::pane {{
+    border: 1px solid {C_BORDER};
+    background: {C_BG_INPUT};
+    border-radius: 10px;
+    top: -1px;
+}}
+QTabBar::tab {{
+    background: transparent;
+    color: {C_TEXT_DIM};
+    padding: 10px 20px;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    font-weight: 600;
+    font-size: 12px;
+    margin-right: 2px;
+}}
+QTabBar::tab:selected {{
+    background: {C_BG_CARD};
+    color: {C_ACCENT_LIGHT};
+    border-bottom: 2px solid {C_ACCENT};
+}}
+QTabBar::tab:hover:!selected {{
+    color: {C_TEXT};
+    background: {C_BG_CARD}80;
+}}
+
+QProgressBar {{
+    background-color: {C_BG_INPUT};
+    border: 1px solid {C_BORDER};
+    border-radius: 8px;
+    height: 14px;
+    text-align: center;
+    color: white;
     font-size: 10px;
-}
-QProgressBar::chunk { background-color: #7C3AED; border-radius: 5px; }
+    font-weight: 600;
+}}
+QProgressBar::chunk {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {C_ACCENT}, stop:1 #9333EA);
+    border-radius: 7px;
+}}
+
+QLabel {{
+    background: transparent;
+    border: none;
+}}
+
+/* form label styling */
+QFormLayout QLabel {{
+    color: {C_TEXT_DIM};
+    font-weight: 600;
+    font-size: 12px;
+}}
 """
 
 
-# ─── Sidebar Button ─────────────────────────────────────────────────────
-class SidebarButton(QPushButton):
-    def __init__(self, label: str, icon_text: str = "", parent=None):
+# ═══════════════════════════════════════════════════════════════════════
+# Custom Widgets
+# ═══════════════════════════════════════════════════════════════════════
+
+class GlowCard(QFrame):
+    """A card frame with painted gradient border glow."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("glowCard")
+        self.setStyleSheet(f"""
+            #glowCard {{
+                background-color: {C_BG_CARD};
+                border: 1px solid {C_BORDER};
+                border-radius: 14px;
+            }}
+        """)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        # subtle top gradient line
+        grad = QLinearGradient(0, 0, self.width(), 0)
+        grad.setColorAt(0.0, QColor(C_ACCENT + "00"))
+        grad.setColorAt(0.5, QColor(C_ACCENT + "50"))
+        grad.setColorAt(1.0, QColor(C_ACCENT + "00"))
+        p.setPen(QPen(QBrush(grad), 1))
+        p.drawLine(20, 0, self.width() - 20, 0)
+        p.end()
+
+
+class StatCard(GlowCard):
+    """Dashboard stat card with icon, label, and large value."""
+
+    def __init__(self, icon: str, title: str, value: str, color: str = C_ACCENT, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(100)
+        self.setMinimumWidth(180)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 16, 18, 14)
+        lay.setSpacing(4)
+
+        top = QHBoxLayout()
+        ico = QLabel(icon)
+        ico.setStyleSheet(f"font-size: 18px; color: {color};")
+        lbl = QLabel(title.upper())
+        lbl.setStyleSheet(f"font-size: 10px; font-weight: 700; color: {C_TEXT_DIM}; letter-spacing: 1.5px;")
+        top.addWidget(ico)
+        top.addWidget(lbl)
+        top.addStretch()
+        lay.addLayout(top)
+
+        self.val_label = QLabel(value)
+        self.val_label.setStyleSheet(f"font-size: 24px; font-weight: 800; color: {color};")
+        lay.addWidget(self.val_label)
+
+    def set_value(self, text: str, color: str | None = None):
+        self.val_label.setText(text)
+        if color:
+            self.val_label.setStyleSheet(f"font-size: 24px; font-weight: 800; color: {color};")
+
+
+class SidebarBtn(QPushButton):
+    """Sidebar navigation button."""
+
+    def __init__(self, icon: str, label: str, parent=None):
         super().__init__(parent)
         self.setCheckable(True)
-        self.setFixedSize(72, 68)
-        self._label = label
-        self._icon_text = icon_text
-        self.setText(f"{icon_text}\n{label}")
-        font = QFont("Segoe UI", 10)
-        self.setFont(font)
+        self.setFixedSize(64, 56)
+        self.setText(f"{icon}\n{label}")
+        self.setFont(QFont("Segoe UI", 9, QFont.DemiBold))
 
 
-# ─── Stat Card ───────────────────────────────────────────────────────────
-def make_stat_card(title: str, value: str, color: str = "#7C3AED") -> QGroupBox:
-    box = QGroupBox()
-    box.setFixedHeight(90)
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(14, 14, 14, 10)
-    lbl_title = QLabel(title)
-    lbl_title.setStyleSheet(f"color: #888898; font-size: 11px; font-weight: normal; background: transparent; border: none;")
-    lbl_val = QLabel(value)
-    lbl_val.setStyleSheet(f"color: {color}; font-size: 22px; font-weight: bold; background: transparent; border: none;")
-    lay.addWidget(lbl_title)
-    lay.addWidget(lbl_val)
-    return box
-
-
-def section_label(text: str) -> QLabel:
+def _section(text: str, sub: str = "") -> QWidget:
+    w = QWidget()
+    lay = QHBoxLayout(w)
+    lay.setContentsMargins(0, 8, 0, 4)
     lbl = QLabel(text)
-    lbl.setStyleSheet("font-size: 15px; font-weight: bold; color: #CCCCDD; padding: 6px 0; border: none; background: transparent;")
-    return lbl
+    lbl.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {C_TEXT};")
+    lay.addWidget(lbl)
+    if sub:
+        s = QLabel(sub)
+        s.setStyleSheet(f"font-size: 11px; color: {C_TEXT_DIM}; padding-top: 3px;")
+        lay.addWidget(s)
+    lay.addStretch()
+    return w
 
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+def _action_btn(text: str, variant: str = "default") -> QPushButton:
+    btn = QPushButton(text)
+    if variant == "accent":
+        btn.setProperty("accent", True)
+    elif variant == "danger":
+        btn.setProperty("danger", True)
+    elif variant == "ghost":
+        btn.setProperty("ghost", True)
+    return btn
+
+
+def _make_scroll_page() -> tuple[QWidget, QVBoxLayout]:
+    page = QWidget()
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QFrame.NoFrame)
+    content = QWidget()
+    lay = QVBoxLayout(content)
+    lay.setContentsMargins(28, 24, 28, 24)
+    lay.setSpacing(16)
+    scroll.setWidget(content)
+    outer = QVBoxLayout(page)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.addWidget(scroll)
+    return page, lay
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# MAIN WINDOW
+# ═══════════════════════════════════════════════════════════════════════
+
 class EmuSkinStudio(QMainWindow):
-    def __init__(self) -> None:
+
+    _NAV = [
+        ("⌂", "Home"),
+        ("⚡", "Perf"),
+        ("◈", "Display"),
+        ("▦", "Apps"),
+        ("✦", "Theme"),
+        ("◉", "RCC"),
+        ("↯", "Inject"),
+        ("◎", "About"),
+    ]
+
+    _HEADERS = [
+        ("Home", "Dashboard & emulator status", "⌂"),
+        ("Performance", "CPU · RAM · FPS · Graphics", "⚡"),
+        ("Display", "Resolution · DPI · Animations", "◈"),
+        ("Apps", "APK install · Package manager · ADB Shell", "▦"),
+        ("Theme Editor", "Color palette · QSS · Hot-reload", "✦"),
+        ("RCC Inspector", "Qt resource archives", "◉"),
+        ("Runtime Inject", "Hook DLL into emulator", "↯"),
+        ("About", "EmuSkin Studio", "◎"),
+    ]
+
+    def __init__(self):
         super().__init__()
         self.setWindowTitle("EmuSkin Studio")
-        self.resize(1220, 780)
+        self.resize(1240, 800)
+        self.setMinimumSize(900, 600)
 
         self.installs: List[EmulatorInstall] = []
         self.selected_install: Optional[EmulatorInstall] = None
@@ -304,6 +588,7 @@ class EmuSkinStudio(QMainWindow):
         self.conf: Optional[BluestacksConf] = None
         self.adb: Optional[AdbManager] = None
         self.current_rcc: Optional[RccArchive] = None
+        self.override_map: Dict[Path, Path] = {}
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -311,949 +596,689 @@ class EmuSkinStudio(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ── Sidebar ──
+        # ── Sidebar ──────────────────────────────────────────────
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(78)
-        sb_lay = QVBoxLayout(sidebar)
-        sb_lay.setContentsMargins(3, 12, 3, 12)
-        sb_lay.setSpacing(2)
+        sidebar.setFixedWidth(72)
+        sb = QVBoxLayout(sidebar)
+        sb.setContentsMargins(4, 16, 4, 16)
+        sb.setSpacing(4)
 
-        logo = QLabel("⬡")
+        logo = QLabel("ES")
+        logo.setObjectName("sidebarLogo")
         logo.setAlignment(Qt.AlignCenter)
-        logo.setStyleSheet("font-size: 26px; color: #7C3AED; padding: 4px 0 12px 0; border: none; background: transparent;")
-        sb_lay.addWidget(logo)
+        logo.setFixedHeight(36)
+        sb.addWidget(logo)
+        sb.addSpacing(12)
 
-        self.nav_buttons: List[SidebarButton] = []
-        nav_items = [
-            ("Home", "🏠"),
-            ("Perf", "⚡"),
-            ("Display", "🎨"),
-            ("Apps", "📦"),
-            ("Theme", "✨"),
-            ("RCC", "📁"),
-            ("Inject", "💉"),
-            ("About", "ℹ️"),
-        ]
-        for label, icon in nav_items:
-            btn = SidebarButton(label, icon)
-            btn.clicked.connect(lambda checked, b=btn: self._on_nav(b))
-            sb_lay.addWidget(btn)
-            self.nav_buttons.append(btn)
+        self.nav_btns: List[SidebarBtn] = []
+        for icon, label in self._NAV:
+            btn = SidebarBtn(icon, label)
+            btn.clicked.connect(lambda _, b=btn: self._nav_to(b))
+            sb.addWidget(btn)
+            self.nav_btns.append(btn)
 
-        sb_lay.addStretch()
+        sb.addStretch()
+
+        ver_lbl = QLabel("v1.2")
+        ver_lbl.setAlignment(Qt.AlignCenter)
+        ver_lbl.setStyleSheet(f"font-size: 9px; color: {C_TEXT_MUTED}; font-weight: 600;")
+        sb.addWidget(ver_lbl)
+
         root.addWidget(sidebar)
 
-        # ── Main Area ──
-        main_area = QVBoxLayout()
-        main_area.setContentsMargins(0, 0, 0, 0)
-        main_area.setSpacing(0)
+        # ── Main area ────────────────────────────────────────────
+        main_col = QVBoxLayout()
+        main_col.setContentsMargins(0, 0, 0, 0)
+        main_col.setSpacing(0)
 
         # Header
         header = QWidget()
         header.setObjectName("headerBar")
-        header.setFixedHeight(56)
-        h_lay = QHBoxLayout(header)
-        self.header_title = QLabel("Home")
-        self.header_title.setObjectName("headerTitle")
-        self.header_sub = QLabel("Dashboard & emulator status")
-        self.header_sub.setObjectName("headerSub")
-        h_lay.addWidget(self.header_title)
-        h_lay.addWidget(self.header_sub)
-        h_lay.addStretch()
+        header.setFixedHeight(60)
+        hl = QHBoxLayout(header)
+        hl.setContentsMargins(28, 0, 28, 0)
 
-        self.lbl_status = QLabel("● No Emulator Detected")
-        self.lbl_status.setStyleSheet("color: #EF4444; font-size: 12px; padding-right: 12px; border: none; background: transparent;")
-        h_lay.addWidget(self.lbl_status)
-        main_area.addWidget(header)
+        self.h_icon = QLabel("⌂")
+        self.h_icon.setObjectName("headerIcon")
+        self.h_title = QLabel("Home")
+        self.h_title.setObjectName("headerTitle")
+        self.h_sub = QLabel("Dashboard & emulator status")
+        self.h_sub.setObjectName("headerSub")
+        hl.addWidget(self.h_icon)
+        hl.addSpacing(10)
+        hl.addWidget(self.h_title)
+        hl.addSpacing(8)
+        hl.addWidget(self.h_sub)
+        hl.addStretch()
 
-        # Stacked pages
-        self.pages = QStackedWidget()
-        self.pages.addWidget(self._page_home())       # 0
-        self.pages.addWidget(self._page_perf())        # 1
-        self.pages.addWidget(self._page_display())     # 2
-        self.pages.addWidget(self._page_apps())        # 3
-        self.pages.addWidget(self._page_theme())       # 4
-        self.pages.addWidget(self._page_rcc())         # 5
-        self.pages.addWidget(self._page_inject())      # 6
-        self.pages.addWidget(self._page_about())       # 7
-        main_area.addWidget(self.pages, 1)
-        root.addLayout(main_area, 1)
+        self.status_lbl = QLabel("  ●  No Emulator Detected  ")
+        self.status_lbl.setObjectName("statusDot")
+        self.status_lbl.setStyleSheet(
+            f"background-color: {C_RED}18; color: {C_RED}; border: 1px solid {C_RED}40; border-radius: 14px;"
+        )
+        hl.addWidget(self.status_lbl)
 
-        # Activate first tab
-        self.nav_buttons[0].setChecked(True)
+        main_col.addWidget(header)
+
+        # Pages
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._pg_home())     # 0
+        self.stack.addWidget(self._pg_perf())     # 1
+        self.stack.addWidget(self._pg_display())  # 2
+        self.stack.addWidget(self._pg_apps())     # 3
+        self.stack.addWidget(self._pg_theme())    # 4
+        self.stack.addWidget(self._pg_rcc())      # 5
+        self.stack.addWidget(self._pg_inject())   # 6
+        self.stack.addWidget(self._pg_about())    # 7
+        main_col.addWidget(self.stack, 1)
+
+        root.addLayout(main_col, 1)
+
+        self.nav_btns[0].setChecked(True)
         self._refresh_all()
 
-    # ─── Navigation ──────────────────────────────────────────────────
-    _PAGE_INFO = [
-        ("Home", "Dashboard & emulator status"),
-        ("Performance", "CPU, RAM, FPS, resolution tuning"),
-        ("Display", "Resolution, DPI, and animation settings"),
-        ("Apps", "Install, uninstall, and manage APKs via ADB"),
-        ("Theme Editor", "QSS stylesheet and color palette"),
-        ("RCC Inspector", "Inspect and extract Qt resource archives"),
-        ("Runtime Inject", "Inject hook DLL into running emulator"),
-        ("About", "EmuSkin Studio information"),
-    ]
+    # ── Nav ──────────────────────────────────────────────────────
+    def _nav_to(self, btn: SidebarBtn):
+        for b in self.nav_btns:
+            b.setChecked(b is btn)
+        idx = self.nav_btns.index(btn)
+        self.stack.setCurrentIndex(idx)
+        title, sub, ico = self._HEADERS[idx]
+        self.h_icon.setText(ico)
+        self.h_title.setText(title)
+        self.h_sub.setText(sub)
 
-    def _on_nav(self, clicked_btn: SidebarButton) -> None:
-        for b in self.nav_buttons:
-            b.setChecked(b is clicked_btn)
-        idx = self.nav_buttons.index(clicked_btn)
-        self.pages.setCurrentIndex(idx)
-        title, sub = self._PAGE_INFO[idx]
-        self.header_title.setText(title)
-        self.header_sub.setText(sub)
-
-    # ─── Refresh ─────────────────────────────────────────────────────
-    def _refresh_all(self) -> None:
+    def _refresh_all(self):
         self.installs = detect_emulators()
         inst = self.installs[0] if self.installs else None
         self.selected_install = inst
-
         if inst:
-            self.lbl_status.setText(f"● {inst.name} ({inst.qt_version})")
-            self.lbl_status.setStyleSheet("color: #22C55E; font-size: 12px; padding-right: 12px; border: none; background: transparent;")
-            self._populate_home(inst)
-            conf_path = BluestacksConf.find_conf(inst.data_dir or inst.install_dir)
-            if conf_path:
-                self.conf = BluestacksConf(conf_path)
-                self._populate_perf()
+            self.status_lbl.setText(f"  ●  {inst.name} ({inst.qt_version})  ")
+            self.status_lbl.setStyleSheet(
+                f"background-color: {C_GREEN}18; color: {C_GREEN}; border: 1px solid {C_GREEN}40; border-radius: 14px;"
+            )
+            self._fill_home(inst)
+            cp = BluestacksConf.find_conf(inst.data_dir or inst.install_dir)
+            if cp:
+                self.conf = BluestacksConf(cp)
+                self._fill_perf()
             self.adb = AdbManager(AdbManager.find_adb(inst.install_dir))
         else:
-            self.lbl_status.setText("● No Emulator Detected")
-            self.lbl_status.setStyleSheet("color: #EF4444; font-size: 12px; padding-right: 12px; border: none; background: transparent;")
-
+            self.status_lbl.setText("  ●  No Emulator Detected  ")
+            self.status_lbl.setStyleSheet(
+                f"background-color: {C_RED}18; color: {C_RED}; border: 1px solid {C_RED}40; border-radius: 14px;"
+            )
         self._refresh_procs()
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 0: HOME / DASHBOARD
-    # ─────────────────────────────────────────────────────────────────
-    def _page_home(self) -> QWidget:
-        page = QWidget()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(16)
+    # ── PAGE 0: HOME ─────────────────────────────────────────────
+    def _pg_home(self) -> QWidget:
+        page, lay = _make_scroll_page()
 
-        # Stat cards row
-        self.stats_row = QHBoxLayout()
-        self.stat_emulator = make_stat_card("Emulator", "Not Detected", "#EF4444")
-        self.stat_qt = make_stat_card("Qt Version", "—")
-        self.stat_instances = make_stat_card("Instances", "—")
-        self.stat_running = make_stat_card("Running", "0", "#22C55E")
-        for w in [self.stat_emulator, self.stat_qt, self.stat_instances, self.stat_running]:
-            self.stats_row.addWidget(w)
-        lay.addLayout(self.stats_row)
+        # Stats row
+        row = QHBoxLayout()
+        row.setSpacing(14)
+        self.sc_emu = StatCard("🖥", "Emulator", "Not Detected", C_RED)
+        self.sc_qt = StatCard("⬡", "Qt Version", "—", C_CYAN)
+        self.sc_inst = StatCard("▤", "Instances", "—", C_ORANGE)
+        self.sc_run = StatCard("▶", "Running", "0", C_GREEN)
+        for c in [self.sc_emu, self.sc_qt, self.sc_inst, self.sc_run]:
+            row.addWidget(c)
+        lay.addLayout(row)
 
         # Quick Actions
-        lay.addWidget(section_label("Quick Actions"))
-        actions_grid = QGridLayout()
-        self.btn_scan = QPushButton("🔍  Scan Emulators")
-        self.btn_scan.clicked.connect(self._refresh_all)
-        self.btn_browse = QPushButton("📂  Browse Custom Folder")
-        self.btn_browse.clicked.connect(self._browse_custom)
-        self.btn_inject_quick = QPushButton("💉  Quick Inject Theme")
-        self.btn_inject_quick.setProperty("accent", True)
-        self.btn_inject_quick.clicked.connect(self._quick_inject)
-        self.btn_restore_quick = QPushButton("♻️  Restore All Backups")
-        self.btn_restore_quick.setProperty("danger", True)
-        self.btn_restore_quick.clicked.connect(self._quick_restore)
-        actions_grid.addWidget(self.btn_scan, 0, 0)
-        actions_grid.addWidget(self.btn_browse, 0, 1)
-        actions_grid.addWidget(self.btn_inject_quick, 0, 2)
-        actions_grid.addWidget(self.btn_restore_quick, 0, 3)
-        lay.addLayout(actions_grid)
+        lay.addWidget(_section("Quick Actions"))
+        ag = QGridLayout()
+        ag.setSpacing(10)
+        b1 = _action_btn("🔍  Scan Emulators", "ghost")
+        b1.clicked.connect(self._refresh_all)
+        b2 = _action_btn("📂  Browse Folder", "ghost")
+        b2.clicked.connect(self._browse_custom)
+        b3 = _action_btn("💉  Quick Inject", "accent")
+        b3.clicked.connect(self._go_inject)
+        b4 = _action_btn("♻  Restore Backups", "danger")
+        b4.clicked.connect(self._quick_restore)
+        ag.addWidget(b1, 0, 0)
+        ag.addWidget(b2, 0, 1)
+        ag.addWidget(b3, 0, 2)
+        ag.addWidget(b4, 0, 3)
+        lay.addLayout(ag)
 
-        # Detected emulators list
-        lay.addWidget(section_label("Detected Installations"))
-        self.home_install_list = QListWidget()
-        self.home_install_list.setMaximumHeight(150)
-        self.home_install_list.currentRowChanged.connect(self._on_home_install_changed)
-        lay.addWidget(self.home_install_list)
+        # Install list
+        lay.addWidget(_section("Detected Installations", "auto-scanned from registry & common paths"))
+        self.home_list = QListWidget()
+        self.home_list.setMaximumHeight(140)
+        self.home_list.currentRowChanged.connect(self._on_home_sel)
+        lay.addWidget(self.home_list)
 
-        # Details text
-        self.home_details = QTextBrowser()
-        self.home_details.setMaximumHeight(200)
-        self.home_details.setPlaceholderText("Select an emulator above to see details...")
-        lay.addWidget(self.home_details)
+        self.home_info = QTextBrowser()
+        self.home_info.setMaximumHeight(180)
+        self.home_info.setPlaceholderText("Select an emulator above to see details...")
+        lay.addWidget(self.home_info)
 
         lay.addStretch()
-        scroll.setWidget(content)
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
         return page
 
-    def _populate_home(self, inst: EmulatorInstall) -> None:
-        self.stat_emulator.findChildren(QLabel)[1].setText(inst.name)
-        self.stat_emulator.findChildren(QLabel)[1].setStyleSheet("color: #22C55E; font-size: 22px; font-weight: bold; background: transparent; border: none;")
-        self.stat_qt.findChildren(QLabel)[1].setText(inst.qt_version)
-        self.home_install_list.clear()
+    def _fill_home(self, inst: EmulatorInstall):
+        self.sc_emu.set_value(inst.name, C_GREEN)
+        self.sc_qt.set_value(inst.qt_version, C_CYAN)
+        self.home_list.clear()
         for i in self.installs:
-            self.home_install_list.addItem(f"{i.name}  —  {i.install_dir}")
+            self.home_list.addItem(f"{i.name}   ·   {i.install_dir}")
         if self.installs:
-            self.home_install_list.setCurrentRow(0)
+            self.home_list.setCurrentRow(0)
+        cp = BluestacksConf.find_conf(inst.data_dir or inst.install_dir)
+        if cp:
+            c = BluestacksConf(cp)
+            self.sc_inst.set_value(str(len(c.list_instances())), C_ORANGE)
+        self.sc_run.set_value(str(len(find_running_emulators())), C_GREEN)
 
-        conf_path = BluestacksConf.find_conf(inst.data_dir or inst.install_dir)
-        if conf_path:
-            c = BluestacksConf(conf_path)
-            names = c.list_instances()
-            self.stat_instances.findChildren(QLabel)[1].setText(str(len(names)))
-        procs = find_running_emulators()
-        self.stat_running.findChildren(QLabel)[1].setText(str(len(procs)))
-
-    def _on_home_install_changed(self, idx: int) -> None:
+    def _on_home_sel(self, idx):
         if idx < 0 or idx >= len(self.installs):
             return
         inst = self.installs[idx]
         self.selected_install = inst
-        html = (
-            f"<b>Name:</b> {inst.name}<br>"
-            f"<b>Variant:</b> {inst.variant}<br>"
-            f"<b>Version:</b> {inst.version}<br>"
-            f"<b>Qt:</b> {inst.qt_version}<br>"
-            f"<b>Path:</b> {inst.install_dir}<br>"
-            f"<b>Data:</b> {inst.data_dir or 'N/A'}<br><br>"
-            f"<b>Executables:</b> {', '.join(e.name for e in inst.executables[:10]) or 'None found'}<br>"
-            f"<b>Qt DLLs:</b> {len(inst.qt_dlls)}<br>"
-            f"<b>RCC Archives:</b> {len(inst.rcc_files)}<br>"
-            f"<b>QML Files:</b> {len(inst.qml_files)}"
+        self.home_info.setHtml(
+            f"<div style='line-height:1.7; color:{C_TEXT}'>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Name:</b> {inst.name}<br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Variant:</b> {inst.variant}<br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Version:</b> {inst.version}<br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Qt:</b> {inst.qt_version}<br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Path:</b> <code>{inst.install_dir}</code><br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Data:</b> <code>{inst.data_dir or 'N/A'}</code><br><br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Executables:</b> {', '.join(e.name for e in inst.executables[:10]) or 'None'}<br>"
+            f"<b style='color:{C_ACCENT_LIGHT}'>Qt DLLs:</b> {len(inst.qt_dlls)}&emsp;"
+            f"<b style='color:{C_ACCENT_LIGHT}'>RCC:</b> {len(inst.rcc_files)}&emsp;"
+            f"<b style='color:{C_ACCENT_LIGHT}'>QML:</b> {len(inst.qml_files)}</div>"
         )
-        self.home_details.setHtml(html)
 
-    def _browse_custom(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Select Emulator Install Folder")
-        if not folder:
+    def _browse_custom(self):
+        d = QFileDialog.getExistingDirectory(self, "Select Emulator Folder")
+        if not d:
             return
-        info = inspect_directory(Path(folder), name="Custom Emulator", variant="custom")
+        info = inspect_directory(Path(d), name="Custom Emulator", variant="custom")
         if info:
             self.installs.append(info)
-            self.home_install_list.addItem(f"{info.name}  —  {info.install_dir}")
-            self.home_install_list.setCurrentRow(len(self.installs) - 1)
+            self.home_list.addItem(f"{info.name}   ·   {info.install_dir}")
+            self.home_list.setCurrentRow(len(self.installs) - 1)
 
-    def _quick_inject(self) -> None:
-        self.pages.setCurrentIndex(6)
-        self.nav_buttons[6].setChecked(True)
-        for b in self.nav_buttons:
-            if b is not self.nav_buttons[6]:
-                b.setChecked(False)
-        self.header_title.setText("Runtime Inject")
-        self.header_sub.setText("Inject hook DLL into running emulator")
+    def _go_inject(self):
+        self._nav_to(self.nav_btns[6])
 
-    def _quick_restore(self) -> None:
+    def _quick_restore(self):
         if not self.selected_install:
             QMessageBox.warning(self, "No Target", "No emulator detected.")
             return
-        patcher = StaticPatcher(self.selected_install.install_dir)
-        n = patcher.restore_all()
+        n = StaticPatcher(self.selected_install.install_dir).restore_all()
         QMessageBox.information(self, "Restored", f"Restored {n} original file(s).")
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 1: PERFORMANCE
-    # ─────────────────────────────────────────────────────────────────
-    def _page_perf(self) -> QWidget:
-        page = QWidget()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(14)
+    # ── PAGE 1: PERFORMANCE ──────────────────────────────────────
+    def _pg_perf(self) -> QWidget:
+        page, lay = _make_scroll_page()
 
-        lay.addWidget(section_label("Instance"))
-        self.perf_instance_combo = QComboBox()
-        self.perf_instance_combo.currentTextChanged.connect(self._on_perf_instance_changed)
-        lay.addWidget(self.perf_instance_combo)
+        lay.addWidget(_section("Instance", "select which emulator instance to configure"))
+        self.perf_combo = QComboBox()
+        self.perf_combo.currentTextChanged.connect(self._on_perf_inst)
+        lay.addWidget(self.perf_combo)
 
-        # CPU & RAM
-        hw_box = QGroupBox("Hardware Allocation")
-        hw_form = QFormLayout(hw_box)
-        self.sp_cpus = QSpinBox()
-        self.sp_cpus.setRange(1, 16)
-        self.sp_cpus.setValue(4)
-        self.sp_ram = QSpinBox()
-        self.sp_ram.setRange(512, 32768)
-        self.sp_ram.setSingleStep(512)
-        self.sp_ram.setSuffix(" MB")
-        self.sp_ram.setValue(4096)
-        hw_form.addRow("CPU Cores:", self.sp_cpus)
-        hw_form.addRow("RAM:", self.sp_ram)
-        lay.addWidget(hw_box)
+        hw = QGroupBox("HARDWARE")
+        hf = QFormLayout(hw)
+        self.sp_cpu = QSpinBox(); self.sp_cpu.setRange(1, 16); self.sp_cpu.setValue(4)
+        self.sp_ram = QSpinBox(); self.sp_ram.setRange(512, 32768); self.sp_ram.setSingleStep(512); self.sp_ram.setSuffix(" MB"); self.sp_ram.setValue(4096)
+        hf.addRow("CPU Cores:", self.sp_cpu)
+        hf.addRow("RAM:", self.sp_ram)
+        lay.addWidget(hw)
 
-        # FPS & Rendering
-        gfx_box = QGroupBox("Graphics & FPS")
-        gfx_form = QFormLayout(gfx_box)
-        self.sp_fps = QSpinBox()
-        self.sp_fps.setRange(15, 240)
-        self.sp_fps.setValue(60)
-        self.sp_fps.setSuffix(" FPS")
-        self.chk_highfps = QCheckBox("Enable High FPS (unlock >60)")
-        self.chk_highfps.setChecked(True)
+        gfx = QGroupBox("GRAPHICS & FPS")
+        gf = QFormLayout(gfx)
+        self.sp_fps = QSpinBox(); self.sp_fps.setRange(15, 240); self.sp_fps.setValue(60); self.sp_fps.setSuffix(" FPS")
+        self.chk_hfps = QCheckBox("Unlock High FPS (>60)"); self.chk_hfps.setChecked(True)
         self.chk_vsync = QCheckBox("V-Sync")
-        gfx_form.addRow("Target FPS:", self.sp_fps)
-        gfx_form.addRow("", self.chk_highfps)
-        gfx_form.addRow("", self.chk_vsync)
-        lay.addWidget(gfx_box)
+        gf.addRow("Target FPS:", self.sp_fps)
+        gf.addRow("", self.chk_hfps)
+        gf.addRow("", self.chk_vsync)
+        lay.addWidget(gfx)
 
-        # Root & ADB
-        dev_box = QGroupBox("Developer Options")
-        dev_form = QFormLayout(dev_box)
-        self.chk_adb = QCheckBox("Enable ADB Access")
-        self.chk_adb.setChecked(True)
+        dev = QGroupBox("DEVELOPER")
+        df = QFormLayout(dev)
+        self.chk_adb = QCheckBox("Enable ADB Access"); self.chk_adb.setChecked(True)
         self.chk_root = QCheckBox("Enable Root Access")
-        dev_form.addRow("", self.chk_adb)
-        dev_form.addRow("", self.chk_root)
-        lay.addWidget(dev_box)
+        df.addRow("", self.chk_adb)
+        df.addRow("", self.chk_root)
+        lay.addWidget(dev)
 
-        btn_save_perf = QPushButton("💾  Save Performance Settings")
-        btn_save_perf.setProperty("accent", True)
-        btn_save_perf.clicked.connect(self._save_perf)
-        lay.addWidget(btn_save_perf)
+        btn = _action_btn("💾  Save Performance Settings", "accent")
+        btn.clicked.connect(self._save_perf)
+        lay.addWidget(btn)
         lay.addStretch()
-
-        scroll.setWidget(content)
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
         return page
 
-    def _populate_perf(self) -> None:
-        if not self.conf:
-            return
-        names = self.conf.list_instances()
-        self.perf_instance_combo.clear()
-        self.perf_instance_combo.addItems(names)
+    def _fill_perf(self):
+        if not self.conf: return
+        self.perf_combo.clear()
+        self.perf_combo.addItems(self.conf.list_instances())
 
-    def _on_perf_instance_changed(self, name: str) -> None:
-        if not self.conf or not name:
-            return
+    def _on_perf_inst(self, name):
+        if not self.conf or not name: return
         s = self.conf.read_instance(name)
-        self.sp_cpus.setValue(s.cpus)
-        self.sp_ram.setValue(s.ram_mb)
-        self.sp_fps.setValue(s.fps)
-        self.chk_highfps.setChecked(s.high_fps)
-        self.chk_vsync.setChecked(s.vsync)
-        self.chk_adb.setChecked(s.enable_adb)
-        self.chk_root.setChecked(s.enable_root)
-        # Update display tab too
-        self.sp_width.setValue(s.width)
-        self.sp_height.setValue(s.height)
-        self.sp_dpi.setValue(s.dpi)
+        self.sp_cpu.setValue(s.cpus); self.sp_ram.setValue(s.ram_mb)
+        self.sp_fps.setValue(s.fps); self.chk_hfps.setChecked(s.high_fps)
+        self.chk_vsync.setChecked(s.vsync); self.chk_adb.setChecked(s.enable_adb); self.chk_root.setChecked(s.enable_root)
+        self.sp_w.setValue(s.width); self.sp_h.setValue(s.height); self.sp_dpi.setValue(s.dpi)
 
-    def _save_perf(self) -> None:
+    def _save_perf(self):
         if not self.conf:
-            QMessageBox.warning(self, "No Config", "No bluestacks.conf found.")
-            return
-        name = self.perf_instance_combo.currentText()
+            QMessageBox.warning(self, "No Config", "bluestacks.conf not found."); return
         s = InstanceSettings(
-            instance_name=name,
-            cpus=self.sp_cpus.value(),
-            ram_mb=self.sp_ram.value(),
-            fps=self.sp_fps.value(),
-            high_fps=self.chk_highfps.isChecked(),
-            vsync=self.chk_vsync.isChecked(),
-            width=self.sp_width.value(),
-            height=self.sp_height.value(),
-            dpi=self.sp_dpi.value(),
-            enable_adb=self.chk_adb.isChecked(),
-            enable_root=self.chk_root.isChecked(),
+            instance_name=self.perf_combo.currentText(),
+            cpus=self.sp_cpu.value(), ram_mb=self.sp_ram.value(), fps=self.sp_fps.value(),
+            high_fps=self.chk_hfps.isChecked(), vsync=self.chk_vsync.isChecked(),
+            width=self.sp_w.value(), height=self.sp_h.value(), dpi=self.sp_dpi.value(),
+            enable_adb=self.chk_adb.isChecked(), enable_root=self.chk_root.isChecked(),
         )
         self.conf.write_instance(s)
         bak = self.conf.save()
-        QMessageBox.information(self, "Saved", f"Settings saved to {self.conf.conf_path}\nBackup: {bak}")
+        QMessageBox.information(self, "Saved", f"Settings saved.\nBackup: {bak}")
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 2: DISPLAY
-    # ─────────────────────────────────────────────────────────────────
-    def _page_display(self) -> QWidget:
-        page = QWidget()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(14)
+    # ── PAGE 2: DISPLAY ──────────────────────────────────────────
+    def _pg_display(self) -> QWidget:
+        page, lay = _make_scroll_page()
 
-        # Resolution
-        res_box = QGroupBox("Resolution & DPI")
-        res_form = QFormLayout(res_box)
-        self.sp_width = QSpinBox()
-        self.sp_width.setRange(320, 3840)
-        self.sp_width.setValue(1920)
-        self.sp_width.setSuffix(" px")
-        self.sp_height = QSpinBox()
-        self.sp_height.setRange(320, 2160)
-        self.sp_height.setValue(1080)
-        self.sp_height.setSuffix(" px")
-        self.sp_dpi = QSpinBox()
-        self.sp_dpi.setRange(120, 640)
-        self.sp_dpi.setValue(240)
-        self.sp_dpi.setSuffix(" DPI")
-        self.combo_presets = QComboBox()
-        self.combo_presets.addItems([
-            "Custom",
-            "Phone HD (720×1280 @ 240)",
-            "Phone FHD (1080×1920 @ 320)",
-            "Tablet (1920×1080 @ 240)",
-            "PC (2560×1440 @ 320)",
-        ])
-        self.combo_presets.currentTextChanged.connect(self._on_res_preset)
-        res_form.addRow("Preset:", self.combo_presets)
-        res_form.addRow("Width:", self.sp_width)
-        res_form.addRow("Height:", self.sp_height)
-        res_form.addRow("DPI:", self.sp_dpi)
-        lay.addWidget(res_box)
+        res = QGroupBox("RESOLUTION & DPI")
+        rf = QFormLayout(res)
+        self.combo_res = QComboBox()
+        self.combo_res.addItems(["Custom", "Phone HD (720×1280)", "Phone FHD (1080×1920)", "Tablet (1920×1080)", "PC (2560×1440)"])
+        self.combo_res.currentTextChanged.connect(self._on_res_preset)
+        self.sp_w = QSpinBox(); self.sp_w.setRange(320, 3840); self.sp_w.setValue(1920); self.sp_w.setSuffix(" px")
+        self.sp_h = QSpinBox(); self.sp_h.setRange(320, 2160); self.sp_h.setValue(1080); self.sp_h.setSuffix(" px")
+        self.sp_dpi = QSpinBox(); self.sp_dpi.setRange(120, 640); self.sp_dpi.setValue(240); self.sp_dpi.setSuffix(" DPI")
+        rf.addRow("Preset:", self.combo_res)
+        rf.addRow("Width:", self.sp_w)
+        rf.addRow("Height:", self.sp_h)
+        rf.addRow("DPI:", self.sp_dpi)
+        lay.addWidget(res)
 
-        # Animations via ADB
-        anim_box = QGroupBox("Android Animations (via ADB)")
-        anim_lay = QVBoxLayout(anim_box)
-        anim_row = QHBoxLayout()
-        btn_anim_off = QPushButton("🚀 Disable All Animations")
-        btn_anim_off.clicked.connect(lambda: self._set_animations(0.0))
-        btn_anim_half = QPushButton("½× Animations")
-        btn_anim_half.clicked.connect(lambda: self._set_animations(0.5))
-        btn_anim_on = QPushButton("1× Default")
-        btn_anim_on.clicked.connect(lambda: self._set_animations(1.0))
-        anim_row.addWidget(btn_anim_off)
-        anim_row.addWidget(btn_anim_half)
-        anim_row.addWidget(btn_anim_on)
-        anim_lay.addLayout(anim_row)
-        lay.addWidget(anim_box)
+        anim = QGroupBox("ANIMATIONS (ADB)")
+        al = QHBoxLayout(anim)
+        al.setSpacing(10)
+        b1 = _action_btn("🚀 Off", "accent"); b1.clicked.connect(lambda: self._set_anim(0.0))
+        b2 = _action_btn("½× Half", "ghost"); b2.clicked.connect(lambda: self._set_anim(0.5))
+        b3 = _action_btn("1× Default", "ghost"); b3.clicked.connect(lambda: self._set_anim(1.0))
+        al.addWidget(b1); al.addWidget(b2); al.addWidget(b3); al.addStretch()
+        lay.addWidget(anim)
 
-        # Wallpaper
-        wp_box = QGroupBox("Android Wallpaper (push via ADB)")
-        wp_lay = QHBoxLayout(wp_box)
-        btn_wp = QPushButton("📷  Push Wallpaper Image...")
-        btn_wp.clicked.connect(self._push_wallpaper)
-        wp_lay.addWidget(btn_wp)
-        wp_lay.addStretch()
-        lay.addWidget(wp_box)
+        wp = QGroupBox("WALLPAPER (ADB)")
+        wl = QHBoxLayout(wp)
+        bw = _action_btn("📷  Push Wallpaper...", "ghost")
+        bw.clicked.connect(self._push_wp)
+        wl.addWidget(bw); wl.addStretch()
+        lay.addWidget(wp)
 
-        btn_save_disp = QPushButton("💾  Save Display Settings")
-        btn_save_disp.setProperty("accent", True)
-        btn_save_disp.clicked.connect(self._save_perf)
-        lay.addWidget(btn_save_disp)
+        sb = _action_btn("💾  Save Display Settings", "accent")
+        sb.clicked.connect(self._save_perf)
+        lay.addWidget(sb)
         lay.addStretch()
-
-        scroll.setWidget(content)
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
         return page
 
-    def _on_res_preset(self, text: str) -> None:
-        presets = {
-            "Phone HD (720×1280 @ 240)": (720, 1280, 240),
-            "Phone FHD (1080×1920 @ 320)": (1080, 1920, 320),
-            "Tablet (1920×1080 @ 240)": (1920, 1080, 240),
-            "PC (2560×1440 @ 320)": (2560, 1440, 320),
-        }
-        if text in presets:
-            w, h, d = presets[text]
-            self.sp_width.setValue(w)
-            self.sp_height.setValue(h)
-            self.sp_dpi.setValue(d)
+    def _on_res_preset(self, t):
+        m = {"Phone HD (720×1280)": (720,1280,240), "Phone FHD (1080×1920)": (1080,1920,320),
+             "Tablet (1920×1080)": (1920,1080,240), "PC (2560×1440)": (2560,1440,320)}
+        if t in m:
+            w,h,d = m[t]; self.sp_w.setValue(w); self.sp_h.setValue(h); self.sp_dpi.setValue(d)
 
-    def _set_animations(self, scale: float) -> None:
-        if not self.adb:
-            QMessageBox.warning(self, "No ADB", "ADB not available. Select an emulator first.")
-            return
-        ok, out = self.adb.set_animation_scale(scale)
+    def _set_anim(self, s):
+        if not self.adb: QMessageBox.warning(self, "No ADB", "ADB not available."); return
+        ok, out = self.adb.set_animation_scale(s)
         QMessageBox.information(self, "Animations", out)
 
-    def _push_wallpaper(self) -> None:
-        if not self.adb:
-            QMessageBox.warning(self, "No ADB", "ADB not available.")
-            return
-        path, _ = QFileDialog.getOpenFileName(self, "Select Wallpaper Image", "", "Images (*.png *.jpg *.jpeg *.webp)")
-        if not path:
-            return
-        ok, out = self.adb.push_wallpaper(Path(path))
-        QMessageBox.information(self, "Wallpaper", out)
+    def _push_wp(self):
+        if not self.adb: QMessageBox.warning(self, "No ADB", "ADB not available."); return
+        p, _ = QFileDialog.getOpenFileName(self, "Wallpaper", "", "Images (*.png *.jpg *.jpeg *.webp)")
+        if p:
+            ok, out = self.adb.push_wallpaper(Path(p))
+            QMessageBox.information(self, "Wallpaper", out)
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 3: APPS
-    # ─────────────────────────────────────────────────────────────────
-    def _page_apps(self) -> QWidget:
-        page = QWidget()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(14)
+    # ── PAGE 3: APPS ─────────────────────────────────────────────
+    def _pg_apps(self) -> QWidget:
+        page, lay = _make_scroll_page()
 
-        # Install APK
-        inst_box = QGroupBox("Install APK")
-        inst_lay = QHBoxLayout(inst_box)
-        btn_install_apk = QPushButton("📲  Install APK File...")
-        btn_install_apk.clicked.connect(self._install_apk)
-        inst_lay.addWidget(btn_install_apk)
-        inst_lay.addStretch()
-        lay.addWidget(inst_box)
+        inst = QGroupBox("INSTALL APK")
+        il = QHBoxLayout(inst)
+        bi = _action_btn("📲  Install APK File...", "accent")
+        bi.clicked.connect(self._install_apk)
+        il.addWidget(bi); il.addStretch()
+        lay.addWidget(inst)
 
-        # Package Manager
-        lay.addWidget(section_label("Installed Packages (3rd-party)"))
-        bar = QHBoxLayout()
-        btn_refresh_pkgs = QPushButton("🔄 Refresh")
-        btn_refresh_pkgs.clicked.connect(self._refresh_packages)
-        btn_uninstall = QPushButton("🗑️ Uninstall Selected")
-        btn_uninstall.setProperty("danger", True)
-        btn_uninstall.clicked.connect(self._uninstall_selected)
-        btn_disable = QPushButton("🚫 Disable Selected")
-        btn_disable.clicked.connect(self._disable_selected)
-        bar.addWidget(btn_refresh_pkgs)
-        bar.addWidget(btn_uninstall)
-        bar.addWidget(btn_disable)
-        bar.addStretch()
+        lay.addWidget(_section("Installed Packages", "3rd-party apps"))
+        bar = QHBoxLayout(); bar.setSpacing(8)
+        br = _action_btn("🔄 Refresh", "ghost"); br.clicked.connect(self._ref_pkgs)
+        bu = _action_btn("🗑 Uninstall", "danger"); bu.clicked.connect(self._uninstall)
+        bd = _action_btn("🚫 Disable", "ghost"); bd.clicked.connect(self._disable)
+        bar.addWidget(br); bar.addWidget(bu); bar.addWidget(bd); bar.addStretch()
         lay.addLayout(bar)
-
         self.pkg_list = QListWidget()
         self.pkg_list.setSelectionMode(QListWidget.ExtendedSelection)
         lay.addWidget(self.pkg_list)
 
-        # ADB Shell
-        lay.addWidget(section_label("ADB Shell Command"))
-        shell_row = QHBoxLayout()
-        self.adb_cmd_input = QLineEdit()
-        self.adb_cmd_input.setPlaceholderText("e.g.  pm list packages -s   or   getprop ro.build.version.sdk")
-        btn_adb_run = QPushButton("▶ Run")
-        btn_adb_run.setProperty("accent", True)
-        btn_adb_run.clicked.connect(self._run_adb_shell)
-        shell_row.addWidget(self.adb_cmd_input, 1)
-        shell_row.addWidget(btn_adb_run)
-        lay.addLayout(shell_row)
-
-        self.adb_output = QPlainTextEdit()
-        self.adb_output.setReadOnly(True)
-        self.adb_output.setMaximumHeight(200)
-        self.adb_output.setPlaceholderText("ADB output will appear here...")
-        lay.addWidget(self.adb_output)
-
+        lay.addWidget(_section("ADB Shell"))
+        sr = QHBoxLayout()
+        self.adb_in = QLineEdit()
+        self.adb_in.setPlaceholderText("shell command, e.g.  pm list packages -s")
+        sb = _action_btn("▶ Run", "accent")
+        sb.clicked.connect(self._run_shell)
+        sr.addWidget(self.adb_in, 1); sr.addWidget(sb)
+        lay.addLayout(sr)
+        self.adb_out = QPlainTextEdit()
+        self.adb_out.setReadOnly(True); self.adb_out.setMaximumHeight(180)
+        self.adb_out.setPlaceholderText("Output appears here...")
+        lay.addWidget(self.adb_out)
         lay.addStretch()
-        scroll.setWidget(content)
-        outer = QVBoxLayout(page)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(scroll)
         return page
 
-    def _install_apk(self) -> None:
-        if not self.adb:
-            QMessageBox.warning(self, "No ADB", "ADB not available. Select an emulator first.")
-            return
-        path, _ = QFileDialog.getOpenFileName(self, "Select APK File", "", "APK (*.apk)")
-        if not path:
-            return
-        ok, out = self.adb.install_apk(Path(path))
-        QMessageBox.information(self, "Install APK", out)
-        if ok:
-            self._refresh_packages()
+    def _install_apk(self):
+        if not self.adb: QMessageBox.warning(self,"No ADB","ADB not available."); return
+        p,_ = QFileDialog.getOpenFileName(self,"APK","","APK (*.apk)")
+        if p:
+            ok,out = self.adb.install_apk(Path(p))
+            QMessageBox.information(self,"Install",out)
+            if ok: self._ref_pkgs()
 
-    def _refresh_packages(self) -> None:
-        if not self.adb:
-            QMessageBox.warning(self, "No ADB", "ADB not available.")
-            return
-        ok, pkgs = self.adb.list_packages(third_party_only=True)
+    def _ref_pkgs(self):
+        if not self.adb: QMessageBox.warning(self,"No ADB","ADB not available."); return
+        ok,pkgs = self.adb.list_packages(True)
         self.pkg_list.clear()
-        for p in pkgs:
-            self.pkg_list.addItem(p)
+        for p in pkgs: self.pkg_list.addItem(p)
 
-    def _uninstall_selected(self) -> None:
-        if not self.adb:
-            return
-        items = self.pkg_list.selectedItems()
-        if not items:
-            return
-        for item in items:
-            ok, out = self.adb.uninstall_package(item.text())
-            self.adb_output.appendPlainText(f"Uninstall {item.text()}: {'OK' if ok else out}")
-        self._refresh_packages()
+    def _uninstall(self):
+        if not self.adb: return
+        for it in self.pkg_list.selectedItems():
+            ok,out = self.adb.uninstall_package(it.text())
+            self.adb_out.appendPlainText(f"Uninstall {it.text()}: {'OK' if ok else out}")
+        self._ref_pkgs()
 
-    def _disable_selected(self) -> None:
-        if not self.adb:
-            return
-        items = self.pkg_list.selectedItems()
-        for item in items:
-            ok, out = self.adb.disable_package(item.text())
-            self.adb_output.appendPlainText(f"Disable {item.text()}: {'OK' if ok else out}")
+    def _disable(self):
+        if not self.adb: return
+        for it in self.pkg_list.selectedItems():
+            ok,out = self.adb.disable_package(it.text())
+            self.adb_out.appendPlainText(f"Disable {it.text()}: {'OK' if ok else out}")
 
-    def _run_adb_shell(self) -> None:
-        if not self.adb:
-            QMessageBox.warning(self, "No ADB", "ADB not available.")
-            return
-        cmd = self.adb_cmd_input.text().strip()
-        if not cmd:
-            return
+    def _run_shell(self):
+        if not self.adb: QMessageBox.warning(self,"No ADB","ADB not available."); return
+        cmd = self.adb_in.text().strip()
+        if not cmd: return
         self.adb.connect()
-        args = ["-s", self.adb.target, "shell"] + cmd.split()
-        ok, out = self.adb._run(args, timeout=15)
-        self.adb_output.setPlainText(out)
+        ok,out = self.adb._run(["-s",self.adb.target,"shell"]+cmd.split(), 15)
+        self.adb_out.setPlainText(out)
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 4: THEME EDITOR
-    # ─────────────────────────────────────────────────────────────────
-    def _page_theme(self) -> QWidget:
+    # ── PAGE 4: THEME EDITOR ─────────────────────────────────────
+    def _pg_theme(self) -> QWidget:
         page = QWidget()
-        layout = QHBoxLayout(page)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(12)
+        lay = QHBoxLayout(page)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(14)
 
-        # Left panel: palette controls
-        left = QWidget()
+        # Left panel
         left_scroll = QScrollArea()
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
-        left_inner = QWidget()
-        form = QVBoxLayout(left_inner)
-        form.setSpacing(10)
+        left_w = QWidget()
+        fl = QVBoxLayout(left_w)
+        fl.setSpacing(12)
 
-        # Theme preset selector
-        form.addWidget(section_label("Theme Preset"))
-        self.theme_preset_combo = QComboBox()
-        self._scan_theme_presets()
-        self.theme_preset_combo.currentTextChanged.connect(self._on_theme_preset)
-        form.addWidget(self.theme_preset_combo)
+        fl.addWidget(_section("Theme Preset"))
+        self.theme_combo = QComboBox()
+        self._scan_presets()
+        self.theme_combo.currentTextChanged.connect(self._on_preset)
+        fl.addWidget(self.theme_combo)
 
-        cfg = self._load_theme_from_dir(self.active_theme_dir)
+        cfg = self._load_theme(self.active_theme_dir)
         self.theme_cfg = cfg
 
-        form.addWidget(section_label("Window"))
-        frm = QFormLayout()
+        fl.addWidget(_section("Window"))
+        wf = QFormLayout()
         self.ed_title = QLineEdit(cfg.window_title)
-        self.chk_dark_title = QCheckBox("Dark Titlebar (DWM)")
-        self.chk_dark_title.setChecked(cfg.dark_titlebar)
-        self.sp_radius = QSpinBox()
-        self.sp_radius.setRange(0, 24)
-        self.sp_radius.setValue(cfg.palette.border_radius)
-        frm.addRow("Title:", self.ed_title)
-        frm.addRow("", self.chk_dark_title)
-        frm.addRow("Radius:", self.sp_radius)
-        form.addLayout(frm)
+        self.chk_dark = QCheckBox("Dark Titlebar (DWM)"); self.chk_dark.setChecked(cfg.dark_titlebar)
+        self.sp_rad = QSpinBox(); self.sp_rad.setRange(0,24); self.sp_rad.setValue(cfg.palette.border_radius)
+        wf.addRow("Title:", self.ed_title)
+        wf.addRow("", self.chk_dark)
+        wf.addRow("Radius:", self.sp_rad)
+        fl.addLayout(wf)
 
-        form.addWidget(section_label("Color Palette"))
-        self.color_fields: Dict[str, QLineEdit] = {}
-        color_form = QFormLayout()
-        for key, label in [
-            ("window_bg", "Window BG"),
-            ("panel_bg", "Panel BG"),
-            ("surface_bg", "Surface"),
-            ("accent", "Accent"),
-            ("accent_hover", "Accent Hover"),
-            ("text_primary", "Text"),
-            ("text_muted", "Muted Text"),
-            ("border", "Border"),
-        ]:
-            row = QHBoxLayout()
+        fl.addWidget(_section("Color Palette"))
+        self.color_eds: Dict[str, QLineEdit] = {}
+        cf = QFormLayout()
+        for key, lbl in [("window_bg","Window BG"),("panel_bg","Panel BG"),("surface_bg","Surface"),
+                          ("accent","Accent"),("accent_hover","Accent Hover"),("text_primary","Text"),
+                          ("text_muted","Muted"),("border","Border")]:
+            r = QHBoxLayout()
             ed = QLineEdit(getattr(cfg.palette, key))
-            btn = QPushButton("●")
-            btn.setFixedSize(28, 28)
-            btn.setStyleSheet(f"background-color: {getattr(cfg.palette, key)}; border-radius: 14px; border: 2px solid #2A2A3D;")
-            btn.clicked.connect(lambda _, e=ed, b=btn: self._pick_color(e, b))
-            row.addWidget(ed)
-            row.addWidget(btn)
-            self.color_fields[key] = ed
-            color_form.addRow(label + ":", row)
-        form.addLayout(color_form)
+            dot = QPushButton(""); dot.setFixedSize(28,28)
+            dot.setStyleSheet(f"background-color:{getattr(cfg.palette,key)}; border-radius:14px; border:2px solid {C_BORDER};")
+            dot.clicked.connect(lambda _,e=ed,b=dot: self._pick_col(e,b))
+            r.addWidget(ed); r.addWidget(dot)
+            self.color_eds[key] = ed
+            cf.addRow(lbl+":", r)
+        fl.addLayout(cf)
 
-        btn_gen = QPushButton("🎨  Generate QSS from Palette")
-        btn_gen.setProperty("accent", True)
-        btn_gen.clicked.connect(self._regenerate_qss)
-        btn_save = QPushButton("💾  Save Theme & Hot-Reload")
-        btn_save.clicked.connect(self._save_active_theme)
-        form.addWidget(btn_gen)
-        form.addWidget(btn_save)
-        form.addStretch()
+        bg = _action_btn("🎨  Generate QSS", "accent"); bg.clicked.connect(self._regen_qss)
+        bs = _action_btn("💾  Save & Hot-Reload", "ghost"); bs.clicked.connect(self._save_theme)
+        fl.addWidget(bg); fl.addWidget(bs)
+        fl.addStretch()
+        left_scroll.setWidget(left_w)
 
-        left_scroll.setWidget(left_inner)
-
-        # Right panel: QSS editor
+        # Right: QSS editor
         right = QWidget()
-        r_lay = QVBoxLayout(right)
-        r_lay.setContentsMargins(0, 0, 0, 0)
-        r_lay.addWidget(section_label("QSS Stylesheet Editor"))
-        self.qss_editor = QPlainTextEdit()
-        qss_file = self.active_theme_dir / "style.qss"
-        if qss_file.exists():
-            self.qss_editor.setPlainText(qss_file.read_text(encoding="utf-8"))
-        else:
-            self.qss_editor.setPlainText(generate_qss(self.theme_cfg))
-        r_lay.addWidget(self.qss_editor)
+        rl = QVBoxLayout(right); rl.setContentsMargins(0,0,0,0)
+        rl.addWidget(_section("QSS Stylesheet Editor"))
+        self.qss_ed = QPlainTextEdit()
+        qf = self.active_theme_dir / "style.qss"
+        self.qss_ed.setPlainText(qf.read_text("utf-8") if qf.exists() else generate_qss(self.theme_cfg))
+        rl.addWidget(self.qss_ed)
 
-        splitter = QSplitter(Qt.Horizontal)
-        splitter.addWidget(left_scroll)
-        splitter.addWidget(right)
-        splitter.setSizes([360, 700])
-        layout.addWidget(splitter)
+        sp = QSplitter(Qt.Horizontal)
+        sp.addWidget(left_scroll); sp.addWidget(right)
+        sp.setSizes([360,700])
+        lay.addWidget(sp)
         return page
 
-    def _scan_theme_presets(self) -> None:
-        self.theme_preset_combo.clear()
+    def _scan_presets(self):
+        self.theme_combo.clear()
         if THEMES_ROOT.exists():
             for d in sorted(THEMES_ROOT.iterdir()):
-                if d.is_dir() and (d / "theme.json").exists():
-                    self.theme_preset_combo.addItem(d.name)
+                if d.is_dir() and (d/"theme.json").exists():
+                    self.theme_combo.addItem(d.name)
 
-    def _on_theme_preset(self, name: str) -> None:
+    def _on_preset(self, name):
         d = THEMES_ROOT / name
-        if d.exists():
-            self.active_theme_dir = d
-            cfg = self._load_theme_from_dir(d)
-            self.theme_cfg = cfg
-            self.ed_title.setText(cfg.window_title)
-            self.chk_dark_title.setChecked(cfg.dark_titlebar)
-            self.sp_radius.setValue(cfg.palette.border_radius)
-            for key, ed in self.color_fields.items():
-                ed.setText(getattr(cfg.palette, key))
-            qss_file = d / "style.qss"
-            if qss_file.exists():
-                self.qss_editor.setPlainText(qss_file.read_text(encoding="utf-8"))
+        if not d.exists(): return
+        self.active_theme_dir = d
+        cfg = self._load_theme(d); self.theme_cfg = cfg
+        self.ed_title.setText(cfg.window_title)
+        self.chk_dark.setChecked(cfg.dark_titlebar)
+        self.sp_rad.setValue(cfg.palette.border_radius)
+        for k,e in self.color_eds.items(): e.setText(getattr(cfg.palette, k))
+        qf = d / "style.qss"
+        if qf.exists(): self.qss_ed.setPlainText(qf.read_text("utf-8"))
 
-    def _load_theme_from_dir(self, d: Path) -> ThemeConfig:
-        json_path = d / "theme.json"
-        if json_path.exists():
-            try:
-                return ThemeConfig.from_json(json_path.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+    def _load_theme(self, d):
+        p = d/"theme.json"
+        if p.exists():
+            try: return ThemeConfig.from_json(p.read_text("utf-8"))
+            except: pass
         return ThemeConfig()
 
-    def _pick_color(self, target_edit: QLineEdit, btn: QPushButton) -> None:
-        col = QColorDialog.getColor(QColor(target_edit.text()), self)
-        if col.isValid():
-            target_edit.setText(col.name())
-            btn.setStyleSheet(f"background-color: {col.name()}; border-radius: 14px; border: 2px solid #2A2A3D;")
+    def _pick_col(self, ed, btn):
+        c = QColorDialog.getColor(QColor(ed.text()), self)
+        if c.isValid():
+            ed.setText(c.name())
+            btn.setStyleSheet(f"background-color:{c.name()}; border-radius:14px; border:2px solid {C_BORDER};")
 
-    def _sync_cfg(self) -> None:
+    def _sync_theme(self):
         self.theme_cfg.window_title = self.ed_title.text()
-        self.theme_cfg.dark_titlebar = self.chk_dark_title.isChecked()
-        self.theme_cfg.palette.border_radius = self.sp_radius.value()
-        for key, ed in self.color_fields.items():
-            setattr(self.theme_cfg.palette, key, ed.text().strip())
+        self.theme_cfg.dark_titlebar = self.chk_dark.isChecked()
+        self.theme_cfg.palette.border_radius = self.sp_rad.value()
+        for k,e in self.color_eds.items(): setattr(self.theme_cfg.palette, k, e.text().strip())
 
-    def _regenerate_qss(self) -> None:
-        self._sync_cfg()
-        self.qss_editor.setPlainText(generate_qss(self.theme_cfg))
+    def _regen_qss(self):
+        self._sync_theme(); self.qss_ed.setPlainText(generate_qss(self.theme_cfg))
 
-    def _save_active_theme(self) -> None:
-        self._sync_cfg()
+    def _save_theme(self):
+        self._sync_theme()
         self.active_theme_dir.mkdir(parents=True, exist_ok=True)
-        (self.active_theme_dir / "theme.json").write_text(self.theme_cfg.to_json(), encoding="utf-8")
-        (self.active_theme_dir / "style.qss").write_text(self.qss_editor.toPlainText(), encoding="utf-8")
+        (self.active_theme_dir/"theme.json").write_text(self.theme_cfg.to_json(), "utf-8")
+        (self.active_theme_dir/"style.qss").write_text(self.qss_ed.toPlainText(), "utf-8")
         QMessageBox.information(self, "Saved", f"Theme saved to {self.active_theme_dir}")
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 5: RCC INSPECTOR
-    # ─────────────────────────────────────────────────────────────────
-    def _page_rcc(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(12)
-
-        bar = QHBoxLayout()
-        btn_open = QPushButton("📂  Open .rcc File...")
-        btn_open.clicked.connect(self._open_rcc)
-        btn_extract = QPushButton("📤  Extract All...")
-        btn_extract.clicked.connect(self._extract_rcc)
-        btn_replace = QPushButton("🔀  Queue File Replacement...")
-        btn_replace.clicked.connect(self._queue_override)
-        btn_apply = QPushButton("✅  Apply Static Overrides")
-        btn_apply.setProperty("accent", True)
-        btn_apply.clicked.connect(self._apply_overrides)
-        for b in [btn_open, btn_extract, btn_replace, btn_apply]:
-            bar.addWidget(b)
-        bar.addStretch()
-        lay.addLayout(bar)
-
+    # ── PAGE 5: RCC ──────────────────────────────────────────────
+    def _pg_rcc(self) -> QWidget:
+        page, lay = _make_scroll_page()
+        bar = QHBoxLayout(); bar.setSpacing(8)
+        b1 = _action_btn("📂 Open .rcc","ghost"); b1.clicked.connect(self._open_rcc)
+        b2 = _action_btn("📤 Extract All","ghost"); b2.clicked.connect(self._extract_rcc)
+        b3 = _action_btn("🔀 Queue Replace","ghost"); b3.clicked.connect(self._queue_ovr)
+        b4 = _action_btn("✅ Apply Overrides","accent"); b4.clicked.connect(self._apply_ovr)
+        for b in [b1,b2,b3,b4]: bar.addWidget(b)
+        bar.addStretch(); lay.addLayout(bar)
         self.rcc_tree = QTreeWidget()
-        self.rcc_tree.setHeaderLabels(["Path", "Type", "Size", "Compressed"])
+        self.rcc_tree.setHeaderLabels(["Path","Type","Size","Compressed"])
         lay.addWidget(self.rcc_tree)
-
-        self.override_map: Dict[Path, Path] = {}
-        self.rcc_status = QLabel("Queued overrides: 0")
-        self.rcc_status.setStyleSheet("color: #888898; border: none; background: transparent;")
-        lay.addWidget(self.rcc_status)
+        self.ovr_lbl = QLabel(f"Queued overrides: 0")
+        self.ovr_lbl.setStyleSheet(f"color:{C_TEXT_DIM}; font-size:12px;")
+        lay.addWidget(self.ovr_lbl)
+        lay.addStretch()
         return page
 
-    def _open_rcc(self) -> None:
-        start = str(self.selected_install.install_dir) if self.selected_install else ""
-        path, _ = QFileDialog.getOpenFileName(self, "Open .rcc", start, "Qt Resource (*.rcc)")
-        if not path:
-            return
-        try:
-            arc = RccArchive(Path(path))
-        except Exception as exc:
-            QMessageBox.critical(self, "Error", str(exc))
-            return
-        self.current_rcc = arc
-        self.rcc_tree.clear()
+    def _open_rcc(self):
+        s = str(self.selected_install.install_dir) if self.selected_install else ""
+        p,_ = QFileDialog.getOpenFileName(self,"Open .rcc",s,"Qt Resource (*.rcc)")
+        if not p: return
+        try: arc = RccArchive(Path(p))
+        except Exception as e: QMessageBox.critical(self,"Error",str(e)); return
+        self.current_rcc = arc; self.rcc_tree.clear()
         for e in arc.entries:
-            self.rcc_tree.addTopLevelItem(QTreeWidgetItem([
-                e.path, "DIR" if e.is_dir else "FILE", str(e.size), "Yes" if e.compressed else "No",
-            ]))
+            self.rcc_tree.addTopLevelItem(QTreeWidgetItem([e.path,"DIR" if e.is_dir else "FILE",str(e.size),"Yes" if e.compressed else "No"]))
 
-    def _extract_rcc(self) -> None:
-        if not self.current_rcc:
-            QMessageBox.warning(self, "No RCC", "Open a .rcc file first.")
-            return
-        out = QFileDialog.getExistingDirectory(self, "Extract To")
-        if out:
-            n = self.current_rcc.extract_all(Path(out))
-            QMessageBox.information(self, "Done", f"Extracted {n} files.")
+    def _extract_rcc(self):
+        if not self.current_rcc: QMessageBox.warning(self,"No RCC","Open a .rcc first."); return
+        o = QFileDialog.getExistingDirectory(self,"Extract To")
+        if o:
+            n = self.current_rcc.extract_all(Path(o))
+            QMessageBox.information(self,"Done",f"Extracted {n} files.")
 
-    def _queue_override(self) -> None:
-        if not self.selected_install:
-            QMessageBox.warning(self, "No Target", "Select an emulator in Home tab first.")
-            return
-        src, _ = QFileDialog.getOpenFileName(self, "Replacement File")
-        if not src:
-            return
-        dest, _ = QFileDialog.getSaveFileName(self, "Target in Emulator Dir", str(self.selected_install.install_dir))
-        if not dest:
-            return
-        try:
-            rel = Path(dest).resolve().relative_to(self.selected_install.install_dir.resolve())
-        except ValueError:
-            QMessageBox.warning(self, "Invalid", "Target must be inside emulator directory.")
-            return
+    def _queue_ovr(self):
+        if not self.selected_install: QMessageBox.warning(self,"No Target","Select emulator first."); return
+        src,_ = QFileDialog.getOpenFileName(self,"Replacement")
+        if not src: return
+        dst,_ = QFileDialog.getSaveFileName(self,"Target",str(self.selected_install.install_dir))
+        if not dst: return
+        try: rel = Path(dst).resolve().relative_to(self.selected_install.install_dir.resolve())
+        except ValueError: QMessageBox.warning(self,"Invalid","Must be inside emulator dir."); return
         self.override_map[rel] = Path(src)
-        self.rcc_status.setText(f"Queued overrides: {len(self.override_map)}")
+        self.ovr_lbl.setText(f"Queued overrides: {len(self.override_map)}")
 
-    def _apply_overrides(self) -> None:
-        if not self.selected_install or not self.override_map:
-            QMessageBox.warning(self, "Nothing", "Queue overrides first.")
-            return
-        patcher = StaticPatcher(self.selected_install.install_dir)
-        applied = patcher.apply_overrides(self.override_map)
-        QMessageBox.information(self, "Applied", f"Patched {len(applied)} file(s). Backups in .emuskin_backup.")
+    def _apply_ovr(self):
+        if not self.selected_install or not self.override_map: QMessageBox.warning(self,"Nothing","Queue overrides first."); return
+        a = StaticPatcher(self.selected_install.install_dir).apply_overrides(self.override_map)
+        QMessageBox.information(self,"Applied",f"Patched {len(a)} file(s).")
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 6: RUNTIME INJECT
-    # ─────────────────────────────────────────────────────────────────
-    def _page_inject(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(24, 20, 24, 20)
-        lay.setSpacing(14)
-
-        lay.addWidget(section_label("Running Emulator Processes"))
-        bar = QHBoxLayout()
-        btn_refresh = QPushButton("🔄  Refresh Processes")
-        btn_refresh.clicked.connect(self._refresh_procs)
-        btn_inject = QPushButton("💉  Inject bs_ui_hook.dll")
-        btn_inject.setProperty("accent", True)
-        btn_inject.clicked.connect(self._do_inject)
-        btn_dump = QPushButton("📄  Load ui_dump.json")
-        btn_dump.clicked.connect(self._load_dump)
-        bar.addWidget(btn_refresh)
-        bar.addWidget(btn_inject)
-        bar.addWidget(btn_dump)
-        bar.addStretch()
+    # ── PAGE 6: INJECT ───────────────────────────────────────────
+    def _pg_inject(self) -> QWidget:
+        page, lay = _make_scroll_page()
+        lay.addWidget(_section("Running Emulator Processes"))
+        bar = QHBoxLayout(); bar.setSpacing(8)
+        br = _action_btn("🔄 Refresh","ghost"); br.clicked.connect(self._refresh_procs)
+        bi = _action_btn("💉 Inject bs_ui_hook.dll","accent"); bi.clicked.connect(self._do_inject)
+        bd = _action_btn("📄 Load ui_dump.json","ghost"); bd.clicked.connect(self._load_dump)
+        bar.addWidget(br); bar.addWidget(bi); bar.addWidget(bd); bar.addStretch()
         lay.addLayout(bar)
-
         self.proc_list = QListWidget()
         lay.addWidget(self.proc_list)
-
-        lay.addWidget(section_label("UI Dump / Diagnostics"))
-        self.dump_text = QPlainTextEdit()
-        self.dump_text.setReadOnly(True)
-        self.dump_text.setPlaceholderText("Inject hook first, then click 'Load ui_dump.json' to see the widget tree...")
-        lay.addWidget(self.dump_text)
+        lay.addWidget(_section("UI Dump / Diagnostics"))
+        self.dump_txt = QPlainTextEdit()
+        self.dump_txt.setReadOnly(True)
+        self.dump_txt.setPlaceholderText("Inject hook first, then load ui_dump.json...")
+        lay.addWidget(self.dump_txt)
+        lay.addStretch()
         return page
 
-    def _refresh_procs(self) -> None:
+    def _refresh_procs(self):
         self.proc_list.clear()
         procs = find_running_emulators()
-        for p in procs:
-            self.proc_list.addItem(f"{p.name}  (PID {p.pid})  —  {p.exe_path}")
-        if not procs:
-            self.proc_list.addItem("No running emulator processes. Launch MSI 5 / BlueStacks 5 first.")
+        for p in procs: self.proc_list.addItem(f"{p.name}   (PID {p.pid})   ·   {p.exe_path}")
+        if not procs: self.proc_list.addItem("No running emulator processes found.")
 
-    def _do_inject(self) -> None:
+    def _do_inject(self):
         item = self.proc_list.currentItem()
-        if not item or "PID " not in item.text():
-            QMessageBox.warning(self, "No Process", "Select a running process first.")
-            return
+        if not item or "PID " not in item.text(): QMessageBox.warning(self,"No Process","Select a process."); return
         pid = int(item.text().split("PID ")[1].split(")")[0])
         bins = locate_native_binaries(PROJECT_ROOT)
         if not bins["dll"] or not bins["injector"]:
-            QMessageBox.critical(self, "Not Built", "bs_ui_hook.dll or emuskin_injector.exe not found.\nBuild with CMake (see README).")
-            return
-        self._save_active_theme()
-        ok, out = inject_into_pid(bins["injector"], bins["dll"], pid, self.active_theme_dir)
-        if ok:
-            QMessageBox.information(self, "Injected", f"Hook injected into PID {pid}.\n{out}")
-        else:
-            QMessageBox.critical(self, "Failed", out)
+            QMessageBox.critical(self,"Not Built","bs_ui_hook.dll / emuskin_injector.exe not found.\nBuild with CMake."); return
+        self._save_theme()
+        ok,out = inject_into_pid(bins["injector"], bins["dll"], pid, self.active_theme_dir)
+        (QMessageBox.information if ok else QMessageBox.critical)(self, "Inject", out)
 
-    def _load_dump(self) -> None:
-        dump = load_ui_dump(self.active_theme_dir)
-        if not dump:
-            QMessageBox.information(self, "No Dump", "No ui_dump.json found. Inject the hook first.")
-            return
-        self.dump_text.setPlainText(json.dumps(dump, indent=2))
+    def _load_dump(self):
+        d = load_ui_dump(self.active_theme_dir)
+        if not d: QMessageBox.information(self,"No Dump","No ui_dump.json. Inject first."); return
+        self.dump_txt.setPlainText(json.dumps(d, indent=2))
 
-    # ─────────────────────────────────────────────────────────────────
-    # PAGE 7: ABOUT
-    # ─────────────────────────────────────────────────────────────────
-    def _page_about(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(40, 40, 40, 40)
-        lay.setSpacing(16)
+    # ── PAGE 7: ABOUT ────────────────────────────────────────────
+    def _pg_about(self) -> QWidget:
+        page, lay = _make_scroll_page()
         lay.setAlignment(Qt.AlignTop)
 
-        title = QLabel("EmuSkin Studio")
-        title.setStyleSheet("font-size: 32px; font-weight: bold; color: #7C3AED; border: none; background: transparent;")
-        sub = QLabel("A-to-Z MSI App Player 5 & BlueStacks 5 Manager & UI Modder")
-        sub.setStyleSheet("font-size: 14px; color: #888898; border: none; background: transparent;")
-        ver = QLabel("Version 1.1.0")
-        ver.setStyleSheet("font-size: 13px; color: #CCCCDD; border: none; background: transparent;")
+        t = QLabel("EmuSkin Studio")
+        t.setStyleSheet(f"font-size: 36px; font-weight: 900; color: {C_ACCENT}; letter-spacing: 1px;")
+        lay.addWidget(t)
 
-        lay.addWidget(title)
-        lay.addWidget(sub)
-        lay.addWidget(ver)
-        lay.addSpacing(20)
+        s = QLabel("A-to-Z MSI App Player 5 & BlueStacks 5\nManager & UI Modder")
+        s.setStyleSheet(f"font-size: 14px; color: {C_TEXT_DIM}; line-height: 1.5;")
+        lay.addWidget(s)
 
-        features = QLabel(
-            "✦  Auto-detect MSI App Player 5 & BlueStacks 5 installations\n"
-            "✦  Tune CPU, RAM, FPS, Resolution, DPI per instance\n"
-            "✦  Install/Uninstall/Disable APKs & manage packages via ADB\n"
-            "✦  Disable Android animations for snappier performance\n"
-            "✦  Push custom wallpaper to emulator via ADB\n"
-            "✦  Visual color-palette → QSS theme generator with hot-reload\n"
-            "✦  Inspect & extract Qt .rcc resource archives\n"
-            "✦  Static file patching with safe 1-click backup & restore\n"
-            "✦  Runtime C++ Qt hook injection (live QSS, .rcc override, DWM styling)\n"
-            "✦  ADB shell command runner\n"
-            "✦  Root access toggle & developer options"
-        )
-        features.setStyleSheet("font-size: 13px; color: #CCCCDD; line-height: 1.6; border: none; background: transparent;")
-        lay.addWidget(features)
+        v = QLabel("Version 1.2.0")
+        v.setStyleSheet(f"""
+            font-size: 12px; font-weight: 700; color: {C_ACCENT_LIGHT};
+            background-color: {C_ACCENT}18; padding: 6px 16px;
+            border: 1px solid {C_ACCENT}40; border-radius: 12px;
+        """)
+        v.setFixedWidth(120); v.setAlignment(Qt.AlignCenter)
+        lay.addWidget(v)
+        lay.addSpacing(16)
 
-        gh = QLabel('<a href="https://github.com/NovaXis-YT/emuskin-studio" style="color: #7C3AED;">GitHub — NovaXis-YT/emuskin-studio</a>')
-        gh.setOpenExternalLinks(True)
-        gh.setStyleSheet("border: none; background: transparent;")
-        lay.addWidget(gh)
+        features = [
+            f"<span style='color:{C_ACCENT}'>✦</span>  Auto-detect MSI App Player 5 & BlueStacks 5",
+            f"<span style='color:{C_CYAN}'>✦</span>  Tune CPU, RAM, FPS, Resolution, DPI per instance",
+            f"<span style='color:{C_GREEN}'>✦</span>  Install / Uninstall / Disable APKs via ADB",
+            f"<span style='color:{C_ORANGE}'>✦</span>  Disable Android animations for speed",
+            f"<span style='color:{C_ACCENT}'>✦</span>  Push custom wallpaper via ADB",
+            f"<span style='color:{C_CYAN}'>✦</span>  Visual palette → QSS theme generator with hot-reload",
+            f"<span style='color:{C_GREEN}'>✦</span>  Inspect & extract Qt .rcc resource archives",
+            f"<span style='color:{C_ORANGE}'>✦</span>  Static file patching with safe backup & restore",
+            f"<span style='color:{C_ACCENT}'>✦</span>  Runtime C++ Qt hook injection",
+            f"<span style='color:{C_CYAN}'>✦</span>  ADB shell command runner",
+            f"<span style='color:{C_GREEN}'>✦</span>  Root access toggle & developer options",
+        ]
+        fl = QLabel("<br>".join(features))
+        fl.setStyleSheet(f"font-size: 13px; color: {C_TEXT}; line-height: 2;")
+        fl.setTextFormat(Qt.RichText)
+        lay.addWidget(fl)
+
+        lay.addSpacing(12)
+        gl = QLabel(f'<a href="https://github.com/NovaXis-YT/emuskin-studio" style="color:{C_ACCENT_LIGHT}; text-decoration:none;">GitHub — NovaXis-YT/emuskin-studio</a>')
+        gl.setOpenExternalLinks(True)
+        lay.addWidget(gl)
         lay.addStretch()
         return page
 
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-def main() -> None:
+# ═══════════════════════════════════════════════════════════════════════
+def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(APP_QSS)
     win = EmuSkinStudio()
     win.show()
     sys.exit(app.exec())
-
 
 if __name__ == "__main__":
     main()
