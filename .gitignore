@@ -7,3 +7,6 @@ __pycache__/
 ui_dump.json
 .vs/
 out/
+EmuSkinStudio.exe
+EmuSkinStudio-Windows-x64.zip
+*.zip
