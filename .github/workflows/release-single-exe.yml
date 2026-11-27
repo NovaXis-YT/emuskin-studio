@@ -19,7 +19,7 @@ jobs:
 
       - name: Configure & Build Native C++ Hook + Injector (x64 Release)
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64
+          cmake -B build -A x64
           cmake --build build --config Release
 
       - name: Setup Python 3.11
