@@ -1,0 +1,60 @@
+/* EmuSkin Cyber Dark — Default A-to-Z Qt Style Sheet */
+QWidget {
+    background-color: #0F111A;
+    color: #E6EAF2;
+    font-family: "Segoe UI";
+    font-size: 13px;
+}
+
+QMainWindow, QDialog, QFrame {
+    background-color: #0F111A;
+    border: 1px solid #2A3045;
+}
+
+QToolBar, QMenuBar, QStatusBar {
+    background-color: #161926;
+    border-bottom: 1px solid #2A3045;
+    padding: 4px;
+}
+
+QPushButton, QToolButton {
+    background-color: #1E2233;
+    color: #E6EAF2;
+    border: 1px solid #2A3045;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+
+QPushButton:hover, QToolButton:hover {
+    background-color: #00E5FF;
+    color: #090B10;
+    border-color: #33ECFF;
+}
+
+QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {
+    background-color: #161926;
+    color: #E6EAF2;
+    border: 1px solid #2A3045;
+    border-radius: 6px;
+    padding: 5px 8px;
+}
+
+QLineEdit:focus, QComboBox:focus {
+    border: 1px solid #00E5FF;
+}
+
+QScrollBar:vertical, QScrollBar:horizontal {
+    background: #161926;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+    background: #2A3045;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:hover {
+    background: #00E5FF;
+}

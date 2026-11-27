@@ -1,0 +1,26 @@
+{
+  "palette": {
+    "name": "Cyber Dark",
+    "window_bg": "#0F111A",
+    "panel_bg": "#161926",
+    "surface_bg": "#1E2233",
+    "accent": "#00E5FF",
+    "accent_hover": "#33ECFF",
+    "text_primary": "#E6EAF2",
+    "text_muted": "#8B93A7",
+    "border": "#2A3045",
+    "danger": "#FF4D6D",
+    "border_radius": 8,
+    "font_family": "Segoe UI",
+    "font_size": 13
+  },
+  "window_title": "EmuSkin Cyber Player",
+  "dark_titlebar": true,
+  "hide_object_names": [
+    "adBanner",
+    "promoWidget",
+    "gameCenterBanner"
+  ],
+  "custom_rcc_path": "",
+  "extra_qss": ""
+}
