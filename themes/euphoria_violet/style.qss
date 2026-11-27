@@ -1,0 +1,60 @@
+/* EmuSkin — Euphoria Violet Glassmorphism Theme */
+QWidget {
+    background-color: #090712;
+    color: #F3EEFF;
+    font-family: "Segoe UI";
+    font-size: 13px;
+}
+
+QMainWindow, QDialog, QFrame {
+    background-color: #090712;
+    border: 1px solid #2E234D;
+}
+
+QToolBar, QMenuBar, QStatusBar {
+    background-color: #110D20;
+    border-bottom: 1px solid #2E234D;
+    padding: 4px;
+}
+
+QPushButton, QToolButton {
+    background-color: #1B1533;
+    color: #F3EEFF;
+    border: 1px solid #2E234D;
+    border-radius: 12px;
+    padding: 6px 14px;
+}
+
+QPushButton:hover, QToolButton:hover {
+    background-color: #9D4EDD;
+    color: #FFFFFF;
+    border-color: #C77DFF;
+}
+
+QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {
+    background-color: #110D20;
+    color: #F3EEFF;
+    border: 1px solid #2E234D;
+    border-radius: 10px;
+    padding: 5px 10px;
+}
+
+QLineEdit:focus, QComboBox:focus {
+    border: 1px solid #C77DFF;
+}
+
+QScrollBar:vertical, QScrollBar:horizontal {
+    background: #110D20;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
+    background: #2E234D;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:hover {
+    background: #9D4EDD;
+}

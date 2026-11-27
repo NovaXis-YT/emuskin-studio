@@ -1,0 +1,27 @@
+{
+  "palette": {
+    "name": "Euphoria Violet",
+    "window_bg": "#090712",
+    "panel_bg": "#110D20",
+    "surface_bg": "#1B1533",
+    "accent": "#9D4EDD",
+    "accent_hover": "#C77DFF",
+    "text_primary": "#F3EEFF",
+    "text_muted": "#9A8FB8",
+    "border": "#2E234D",
+    "danger": "#FF4D6D",
+    "border_radius": 12,
+    "font_family": "Segoe UI",
+    "font_size": 13
+  },
+  "window_title": "EUPHORIA — Custom Emulator",
+  "dark_titlebar": true,
+  "hide_object_names": [
+    "adBanner",
+    "promoWidget",
+    "gameCenterBanner",
+    "nowggWidget"
+  ],
+  "custom_rcc_path": "",
+  "extra_qss": ""
+}
